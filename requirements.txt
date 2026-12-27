@@ -1,0 +1,16 @@
+Flask==3.0.3
+Flask-Cors==4.0.1
+Flask-SocketIO==5.3.6
+python-socketio==5.11.2
+# Uses Flask-SocketIO's built-in "threading" async mode, so no extra
+# async server package (eventlet/gevent) is required. If you later want
+# to scale beyond the dev server, install eventlet or gevent and change
+# async_mode in backend/app.py accordingly.
+
+# --- Only needed once you swap the simulator for real inference ---
+# ultralytics==8.2.0          # YOLOv8 detection
+# torch==2.3.0                # backbone for YOLOv8 / ResNet-50
+# torchvision==0.18.0         # ResNet-50 classifier
+# scikit-learn==1.5.0         # Isolation Forest anomaly detection
+# opencv-python==4.10.0.84    # frame decoding / preprocessing
+# numpy==1.26.4

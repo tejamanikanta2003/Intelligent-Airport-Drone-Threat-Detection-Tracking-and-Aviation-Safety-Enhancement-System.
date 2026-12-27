@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Airport Drone Threat Detection — Sensor Fusion Console</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <!-- top bar -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="radar-mark"></div>
+      <div>
+        <h1>Airport Drone Threat Detection — Sensor Fusion Console</h1>
+        <div class="sub" id="clock">—</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span class="status-chip" id="connChip"><span class="pulse"></span>Connecting…</span>
+      <span class="sub">ICAO-XXXX</span>
+    </div>
+  </div>
+
+  <!-- sensor / model pills -->
+  <div class="pill-row">
+    <span class="pill"><span class="d"></span>RGB camera</span>
+    <span class="pill"><span class="d"></span>Radar</span>
+    <span class="pill"><span class="d"></span>RF scanner</span>
+    <span class="pill"><span class="d"></span>ADS-B</span>
+    <span class="pill"><span class="d" style="background:var(--amber)"></span>Thermal / IR</span>
+    <span class="spacer"></span>
+    <span class="pill model">YOLOv8 detection</span>
+    <span class="pill model">ResNet-50 classifier</span>
+    <span class="pill model">Isolation Forest anomaly</span>
+  </div>
+  <div class="pill-row" style="justify-content:flex-end">
+    <button class="btn primary" id="exportBtn">Export incident report (JSON)</button>
+  </div>
+
+  <div class="alert-banner" id="alertBanner">
+    <span id="alertMsg">Threat detected</span>
+    <button onclick="document.getElementById('alertBanner').style.display='none'">✕</button>
+  </div>
+
+  <div class="metrics" id="metricCards"></div>
+
+  <!-- radar -->
+  <div class="panel">
+    <div class="panel-head">
+      <div class="panel-title">Live sensor-fused radar</div>
+      <div class="legend">
+        <span><span class="d" style="background:var(--green)"></span>Drone · normal</span>
+        <span><span class="d" style="background:var(--amber)"></span>Drone · medium</span>
+        <span><span class="d" style="background:var(--red)"></span>Drone · high threat</span>
+        <span><span class="d" style="background:var(--blue)"></span>Bird</span>
+      </div>
+    </div>
+    <div class="radar-box"><svg id="radarSvg" viewBox="0 0 500 300" preserveAspectRatio="xMidYMid meet"></svg></div>
+    <div class="pipeline">
+      <span class="step">Sensor capture</span><span class="arrow">→</span>
+      <span class="step">YOLOv8 detect</span><span class="arrow">→</span>
+      <span class="step">ResNet-50 classify</span><span class="arrow">→</span>
+      <span class="step">Anomaly score</span><span class="arrow">→</span>
+      <span class="step">Zone threat level</span>
+    </div>
+  </div>
+
+  <!-- tabs -->
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-tab="detections">Detections</button>
+    <button class="tab" data-tab="camera">Live feed</button>
+    <button class="tab" data-tab="map">Airport map</button>
+    <button class="tab" data-tab="analytics">Analytics</button>
+    <button class="tab" data-tab="sensors">Sensors &amp; health</button>
+    <button class="tab" data-tab="performance">Model performance</button>
+    <button class="tab" data-tab="datasets">Datasets</button>
+    <button class="tab" data-tab="videos">Videos</button>
+  </div>
+
+  <!-- Detections -->
+  <div class="tabpanel active" id="tab-detections">
+    <div class="grid2 wide">
+      <div class="panel">
+        <div class="panel-title" style="margin-bottom:10px">Detection table — click a row for full sensor breakdown</div>
+        <div class="filters">
+          <select id="fType"><option value="all">All types</option><option value="drone">Drone only</option><option value="bird">Bird only</option></select>
+          <select id="fThreat"><option value="all">All threats</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+          <select id="fZone"><option value="all">All zones</option></select>
+          <div class="slider-wrap">Min confidence: <span id="confVal">0%</span>
+            <input type="range" id="fConf" min="0" max="100" value="0" style="width:120px">
+          </div>
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead><tr><th>#</th><th>Type</th><th>Drone model</th><th>Conf.</th><th>Speed</th><th>Alt</th><th>Anomaly</th><th>Threat</th><th>Zone</th></tr></thead>
+            <tbody id="detBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <div class="panel" style="margin-bottom:14px">
+          <div class="panel-title" style="margin-bottom:10px">Active threats</div>
+          <div id="threatList"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title" style="margin-bottom:10px">Response actions</div>
+          <button class="btn danger block" data-action="jam">Deploy RF jammer</button>
+          <button class="btn block" data-action="alert-atc">Alert ATC / tower</button>
+          <button class="btn block" data-action="dispatch-interceptor">Dispatch interceptor</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live feed -->
+  <div class="tabpanel" id="tab-camera">
+    <div class="panel">
+      <div class="panel-title" style="margin-bottom:10px">RGB camera feed — YOLOv8 live overlay</div>
+      <div class="cam-box"><div class="cam-inner" id="camInner"></div></div>
+      <div class="sub" style="margin-top:8px">Bounding boxes reflect live backend detections, colored by threat level, labeled with class and confidence.</div>
+    </div>
+  </div>
+
+  <!-- Map -->
+  <div class="tabpanel" id="tab-map">
+    <div class="panel">
+      <div class="panel-title" style="margin-bottom:10px">Airport top-down zone map — geofence overlay</div>
+      <div class="radar-box" style="padding-bottom:56%"><svg id="mapSvg" viewBox="0 0 500 290" preserveAspectRatio="xMidYMid meet"></svg></div>
+      <div class="sub" style="margin-top:8px">Dashed circles mark restricted no-fly geofences; objects inside are flagged as violations.</div>
+    </div>
+  </div>
+
+  <!-- Analytics -->
+  <div class="tabpanel" id="tab-analytics">
+    <div class="grid2">
+      <div class="panel"><div class="panel-title" style="margin-bottom:10px">Object classification</div><div class="chart-wrap"><canvas id="classChart"></canvas></div></div>
+      <div class="panel"><div class="panel-title" style="margin-bottom:10px">Drone type breakdown</div><div class="chart-wrap"><canvas id="typeChart"></canvas></div></div>
+    </div>
+    <div class="grid2">
+      <div class="panel"><div class="panel-title" style="margin-bottom:10px">Hourly detection history</div><div class="chart-wrap"><canvas id="historyChart"></canvas></div></div>
+      <div class="panel"><div class="panel-title" style="margin-bottom:10px">Speed monitor (m/s)</div><div class="chart-wrap"><canvas id="speedChart"></canvas></div></div>
+    </div>
+    <div class="grid2">
+      <div class="panel"><div class="panel-title" style="margin-bottom:10px">Anomaly vs normal</div><div class="chart-wrap"><canvas id="anomalyChart"></canvas></div></div>
+      <div class="panel"><div class="panel-title" style="margin-bottom:10px">Threats by zone</div><div class="chart-wrap"><canvas id="zoneChart"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- Sensors & health -->
+  <div class="tabpanel" id="tab-sensors">
+    <div class="grid2">
+      <div class="panel"><div class="panel-title" style="margin-bottom:10px">Thermal / IR view</div><div class="thermal-grid" id="thermalGrid"></div></div>
+      <div class="panel"><div class="panel-title" style="margin-bottom:10px">RF spectrum analyzer</div><div class="spectrum" id="spectrumWrap"></div></div>
+    </div>
+    <div class="grid2">
+      <div class="panel"><div class="panel-title" style="margin-bottom:10px">System health</div><div class="gauges" id="gaugeGrid"></div></div>
+      <div class="panel"><div class="panel-title" style="margin-bottom:10px">Event log</div><div id="eventLog" style="max-height:200px;overflow-y:auto"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title" style="margin-bottom:10px">Weather &amp; flight risk</div>
+      <div class="weather-grid" id="weatherGrid"></div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-dim);margin-top:10px">
+        <span>Composite flight risk index</span><span id="riskLabel">—</span>
+      </div>
+      <div class="risk-track"><div class="risk-fill" id="riskBar" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <!-- Model performance -->
+  <div class="tabpanel" id="tab-performance">
+    <div class="grid2">
+      <div class="panel">
+        <div class="panel-title" style="margin-bottom:10px">Confusion matrix — validation set</div>
+        <table class="matrix" id="matrixTable"></table>
+        <div class="sub" style="margin-top:8px">YOLOv8 + ResNet-50 classifier, held-out validation split.</div>
+      </div>
+      <div class="panel">
+        <div class="panel-title" style="margin-bottom:10px">Model metrics</div>
+        <div class="gauges" id="perfStats"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Datasets -->
+  <div class="tabpanel" id="tab-datasets">
+    <div class="panel">
+      <div class="panel-title" style="margin-bottom:10px">Drone &amp; thermal datasets</div>
+      <div class="dataset-grid" id="datasetGrid"></div>
+    </div>
+  </div>
+
+  <!-- Videos -->
+  <div class="tabpanel" id="tab-videos">
+    <div class="panel">
+      <div class="panel-title" style="margin-bottom:10px">Detection demo videos</div>
+      <div class="video-grid" id="videoGrid"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- drawer -->
+<div class="backdrop" id="backdrop"></div>
+<div class="drawer" id="drawer">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+    <div class="panel-title" id="drawerTitle">Object detail</div>
+    <button class="close-x" id="drawerClose">✕</button>
+  </div>
+  <div id="drawerBody"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
